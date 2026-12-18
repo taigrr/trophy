@@ -140,6 +140,10 @@ func (l *STLLoader) loadBinary(data []byte, name string) (*Mesh, error) {
 			)
 			offset += 12
 
+			if !finiteSTLPosition(pos) {
+				return nil, fmt.Errorf("triangle %d vertex %d: non-finite position", i+1, v+1)
+			}
+
 			if l.NoDedupe {
 				// No deduplication: each vertex is unique
 				idx := len(mesh.Vertices)
@@ -283,6 +287,9 @@ func (l *STLLoader) loadASCII(data []byte, name string) (*Mesh, error) {
 			}
 
 			pos := math3d.V3(x, y, z)
+			if !finiteSTLPosition(pos) {
+				return nil, fmt.Errorf("line %d: non-finite vertex position", lineNum)
+			}
 
 			if l.NoDedupe {
 				// No deduplication: each vertex is unique
@@ -374,4 +381,11 @@ func LoadSTLClean(path string) (*Mesh, error) {
 	loader := NewSTLLoader()
 	loader.CleanMesh = true
 	return loader.LoadFile(path)
+}
+
+// finiteSTLPosition keeps invalid coordinates out of bounds and quantization.
+func finiteSTLPosition(position math3d.Vec3) bool {
+	return !math.IsNaN(position.X) && !math.IsInf(position.X, 0) &&
+		!math.IsNaN(position.Y) && !math.IsInf(position.Y, 0) &&
+		!math.IsNaN(position.Z) && !math.IsInf(position.Z, 0)
 }
