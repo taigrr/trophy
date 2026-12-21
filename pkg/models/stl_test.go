@@ -527,3 +527,37 @@ func TestIsBinarySTLDoesNotWrapExpectedSize(t *testing.T) {
 		t.Fatal("overflowing triangle count must not match the file size")
 	}
 }
+
+func TestSTLRejectsNonFiniteVertices(t *testing.T) {
+	for _, value := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		for axis := 0; axis < 3; axis++ {
+			for _, noDedupe := range []bool{false, true} {
+				for _, format := range []string{"ASCII", "binary"} {
+					t.Run(fmt.Sprintf("%s/%v/axis%d/noDedupe%v", format, value, axis, noDedupe), func(t *testing.T) {
+						coordinates := [3]float64{}
+						coordinates[axis] = value
+						var data []byte
+						if format == "ASCII" {
+							data = []byte(fmt.Sprintf("solid test\nfacet normal 0 0 1\nouter loop\nvertex %v %v %v\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid test\n", coordinates[0], coordinates[1], coordinates[2]))
+						} else {
+							data = make([]byte, 134)
+							binary.LittleEndian.PutUint32(data[80:84], 1)
+							binary.LittleEndian.PutUint32(data[92:96], math.Float32bits(1))
+							for coordinate, number := range coordinates {
+								binary.LittleEndian.PutUint32(data[96+coordinate*4:], math.Float32bits(float32(number)))
+							}
+							binary.LittleEndian.PutUint32(data[108:112], math.Float32bits(1))
+							binary.LittleEndian.PutUint32(data[124:128], math.Float32bits(1))
+						}
+						loader := NewSTLLoader()
+						loader.NoDedupe = noDedupe
+						mesh, err := loader.LoadBytes(data, "invalid.stl")
+						if err == nil || mesh != nil {
+							t.Fatalf("expected error and nil mesh, got mesh %v, error %v", mesh, err)
+						}
+					})
+				}
+			}
+		}
+	}
+}
